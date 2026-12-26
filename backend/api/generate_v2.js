@@ -71,6 +71,7 @@ export default async function handler(req, res) {
         // --- STEP 3: GENERATE WITH OPENAI IMAGES API (EDIT) ---
         const startTime = Date.now();
         let resultBase64;
+        let resultBytes;
         let publicUrl = null;
         let uploadErrorMsg = null;
         let publicDataString = null;
@@ -118,13 +119,13 @@ export default async function handler(req, res) {
 
             const item = response.data[0];
 
+            // Keep the provider's representation. Only a storage failure needs
+            // an inline data URL in the response.
             if (item.b64_json) {
-                resultBase64 = `data:image/jpeg;base64,${item.b64_json}`;
+                resultBase64 = item.b64_json;
             } else if (item.url) {
                 const imgRes = await fetch(item.url);
-                const arrayBuffer = await imgRes.arrayBuffer();
-                const buffer = Buffer.from(arrayBuffer);
-                resultBase64 = `data:image/jpeg;base64,${buffer.toString('base64')}`;
+                resultBytes = Buffer.from(await imgRes.arrayBuffer());
             } else {
                 throw new Error("No image data (b64 or url) returned from OpenAI");
             }
@@ -133,7 +134,7 @@ export default async function handler(req, res) {
             const BUCKET_NAME = 'onlook_public';
             try {
                 const fileName = `${crypto.randomUUID()}.jpg`;
-                const buffer = Buffer.from(resultBase64.replace(/^data:image\/\w+;base64,/, ""), 'base64');
+                const buffer = resultBytes ?? Buffer.from(resultBase64, 'base64');
                 const { error: uploadError } = await supabase.storage.from(BUCKET_NAME).upload(fileName, buffer, { contentType: 'image/jpeg', upsert: false });
 
                 if (!uploadError) {
@@ -193,7 +194,7 @@ export default async function handler(req, res) {
 
         return res.status(200).json({
             success: true,
-            imageUrl: publicUrl || resultBase64,
+            imageUrl: publicUrl || `data:image/jpeg;base64,${resultBase64 ?? resultBytes.toString('base64')}`,
             remainingCredits: remainingCredits,
             debug_upload_error: uploadErrorMsg,
             debug_public_url: publicUrl,

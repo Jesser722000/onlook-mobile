@@ -2,6 +2,9 @@
     "name": "onlook-backend",
     "version": "1.0.0",
     "type": "module",
+    "scripts": {
+        "test": "node --experimental-vm-modules --test"
+    },
     "dependencies": {
         "@supabase/supabase-js": "^2.0.0",
         "openai": "^4.0.0",
